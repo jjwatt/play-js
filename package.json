@@ -1,0 +1,30 @@
+{
+  "name": "play-js",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/jjwatt/play-js.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "GPLv3",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/jjwatt/play-js/issues"
+  },
+  "homepage": "https://github.com/jjwatt/play-js#readme",
+  "dependencies": {
+    "sharp": "^0.35.6",
+    "skia-canvas": "^4.0.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1"
+  }
+}
