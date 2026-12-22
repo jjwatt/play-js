@@ -1,15 +1,18 @@
+import { spawn } from "node:child_process";
 import sharp from "sharp";
 
 const W = 320;
 const H = 200;
 const FRAMES = 60;
+const FPS = 30;
+const DELAY_MS = Math.round(1000 / FPS);
 
 const rawFrames = [];
 
 for (let f = 0; f < FRAMES; f++) {
-    const t = (f / FRAMES) * Math.PI * 2;
+    const t = (f / FRAMES) * Math.PI * 2; // Seamless loop phase
     const frameBuf = Buffer.allocUnsafe(W * H * 4);
-    const pixels = new Uint32Array(frameBuf.buffer);
+    const pixels = new Uint32Array(frameBuf.buffer); // Little-endian ABGR
 
     for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
@@ -29,7 +32,10 @@ for (let f = 0; f < FRAMES; f++) {
     rawFrames.push(frameBuf);
 }
 
-await sharp(Buffer.concat(rawFrames), {
+const stackedFrames = Buffer.concat(rawFrames);
+
+// 1. Export animated WebP (for Discord, Slack, Mastodon, GitHub, etc.)
+await sharp(stackedFrames, {
     raw: {
         width: W,
         height: H * FRAMES,
@@ -37,5 +43,45 @@ await sharp(Buffer.concat(rawFrames), {
         pageHeight: H,
     },
 })
-    .webp({ delay: 33, loop: 0, quality: 85 })
-    .toFile("demo.webp");
+    .webp({ delay: DELAY_MS, loop: 0, quality: 85 })
+    .toFile("plasma.webp");
+
+// 2. Export X-compatible H.264 MP4 (scaled 2x with crisp nearest-neighbor pixels)
+await new Promise((resolve, reject) => {
+    const ffmpeg = spawn(
+        "ffmpeg",
+        [
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+            "-s",
+            `${W}x${H}`,
+            "-r",
+            `${FPS}`,
+            "-i",
+            "pipe:0",
+            "-vf",
+            `scale=${W * 2}:${H * 2}:flags=neighbor`,
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-crf",
+            "18",
+            "-movflags",
+            "+faststart",
+            "plasma.mp4",
+        ],
+        { stdio: ["pipe", "ignore", "inherit"] },
+    );
+
+    ffmpeg.on("error", reject);
+    ffmpeg.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`ffmpeg exited with code ${code}`));
+    });
+
+    ffmpeg.stdin.end(stackedFrames);
+});
