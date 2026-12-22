@@ -28,10 +28,29 @@
         { pkgs }:
         {
           default = pkgs.mkShell {
-            packages = with pkgs; [
-              nodejs_24 # Includes npm and npx; swap to `nodejs` for default LTS
-              libwebp # Gives you cwebp, dwebp, img2webp, webpmux for inspecting output
-            ];
+            packages =
+              with pkgs;
+              [
+                nodejs_24
+                libwebp
+                typescript-language-server
+                typescript
+              ]
+              ++ lib.optionals stdenv.isLinux [
+                pkg-config
+                vips
+                fontconfig
+                openssl
+              ];
+
+            # Helps prebuilt Linux N-API addons (like skia-canvas) find Nix's C++ runtime & fontconfig
+            env = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+              LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
+                pkgs.stdenv.cc.cc.lib
+                pkgs.fontconfig
+                pkgs.openssl
+              ];
+            };
 
             shellHook = ''
               export PATH="$PWD/node_modules/.bin:$PATH"
