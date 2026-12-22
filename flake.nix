@@ -31,6 +31,7 @@
             packages =
               with pkgs;
               [
+                ffmpeg
                 nodejs_24
                 libwebp
                 typescript-language-server

@@ -1,17 +1,20 @@
 {
-  "name": "plasma",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module",
-  "dependencies": {
-    "sharp": "^0.35.6",
-    "skia-canvas": "^4.0.2"
-  }
+    "name": "plasma",
+    "version": "1.0.0",
+    "description": "",
+    "main": "index.js",
+    "scripts": {
+        "test": "echo \"Error: no test specified\" && exit 1"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "GPLv3",
+    "type": "module",
+    "imports": {
+        "#lib/*": "../lib/*"
+    },
+    "dependencies": {
+        "sharp": "^0.35.6",
+        "skia-canvas": "^4.0.2"
+    }
 }
