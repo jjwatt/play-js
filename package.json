@@ -1,8 +1,7 @@
 {
   "name": "play-js",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "javascript playground",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
@@ -11,13 +10,18 @@
     "url": "git+ssh://git@github.com/jjwatt/play-js.git"
   },
   "keywords": [],
-  "author": "",
-  "license": "GPLv3",
+  "author": "Jesse Wattenbarger",
+  "license": "GPL3",
   "type": "module",
   "bugs": {
     "url": "https://github.com/jjwatt/play-js/issues"
   },
-  "homepage": "https://github.com/jjwatt/play-js#readme",
+    "homepage": "https://github.com/jjwatt/play-js#readme",
+    "scripts": {
+        "lint": "eslint .",
+        "plasma": "node plasma/index.js",
+        "tunnel": "node tunnel/index.js"
+    },
   "dependencies": {
     "sharp": "^0.35.6",
     "skia-canvas": "^4.0.2"

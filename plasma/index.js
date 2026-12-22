@@ -1,4 +1,3 @@
-import sharp from "sharp";
 import { exportLoop } from "../lib/export-loop.js";
 
 const W = 320;
@@ -31,7 +30,6 @@ for (let f = 0; f < FRAMES; f++) {
 }
 
 await exportLoop({
-    sharp,
     frames,
     width: W,
     height: H,

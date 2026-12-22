@@ -1,4 +1,3 @@
-import sharp from "sharp";
 import { exportLoop } from "../lib/export-loop.js";
 import { palettes, shadeColor } from "../lib/palette.js";
 import { bakeTexture, xorTexture } from "../lib/texture.js";
@@ -78,7 +77,6 @@ for (let f = 0; f < FRAMES; f++) {
 }
 
 await exportLoop({
-    sharp,
     frames,
     width: W,
     height: H,
