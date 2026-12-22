@@ -6,6 +6,7 @@ const W = 320;
 const H = 200;
 
 const FRAMES = 60; // 2s @ 30fps
+const ARMS = 3;
 
 const frames = [];
 
@@ -18,27 +19,33 @@ for (let frame = 0; frame < FRAMES; frame++) {
     const centerX = W / 2;
     const centerY = H / 2;
 
-    // Source 2: orbits around the center once per loop
-    const centerX2 = W / 2 + Math.cos(t) * 60;
-    const centerY2 = W / 2 + Math.sin(t) * 60;
+    const k = mapvalue(Math.sin(t), -1, 1, 0.1, 0.85);
 
     for (let y = 0; y < H; y++) {
-        const diffY = y - centerY;
-        const diffY2 = y - centerY2;
+        const dy = y - centerY;
         const row = y * W;
 
         for (let x = 0; x < W; x++) {
-            const diffX = x - centerX;
-            const diffX2 = x - centerX2;
+            const dx = x - centerX;
 
-            // Distance from center
-            const distance = Math.hypot(diffX, diffY);
-            const distance2 = Math.hypot(diffX2, diffY2);
+            // Polar coordinate from center
+            const distance = Math.hypot(dx, dy);
+            const angle = Math.atan2(dy, dx); // -PI..+PI
 
-            // Two independent -1..+1 waves, averaged to stay in -1..+1
-            const wave1 = Math.sin(distance * 0.25 - t);
-            const wave2 = Math.sin(distance2 * 0.25 - t);
-            const wave = (wave1 + wave2) * 0.5;
+            // Twist the rings into a spiral by adding the angle to the phase
+            // const wave = Math.sin(distance * 0.25 + angle * ARMS - t);
+
+            // logarithmic spiral
+            const wave = Math.sin(
+                Math.log(distance - 1) * 16 + angle * ARMS - t,
+            );
+
+            // domain warping
+            // const petals = Math.sin(angle * 6 + t) * 10;
+            // const wave = Math.sin((distance + petals) * 0.25 - t);
+
+            // Breathe the frequency (dynamic k)
+            // const wave = Math.sin(distance * k + angle * ARMS - t);
 
             // Map -1..+1 to 0..255 grayscale
             const gray = clamp(
