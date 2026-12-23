@@ -1,10 +1,5 @@
 import { exportLoop } from "../lib/export-loop.js";
-import {
-    gradientPalette,
-    packRGBA,
-    palettes,
-    shadeColor,
-} from "../lib/palette.js";
+import { gradientPalette, packRGBA, palettes, shadeColor } from "../lib/gfx.js";
 
 const W = 320;
 const H = 200;

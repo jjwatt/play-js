@@ -1,6 +1,5 @@
 import { exportLoop } from "../lib/export-loop.js";
-import { packRGBA, palettes } from "../lib/palette.js";
-import { bakeTexture } from "../lib/texture.js";
+import { bakeTexture, packRGBA, palettes } from "../lib/gfx.js";
 
 const W = 320;
 const H = 200;

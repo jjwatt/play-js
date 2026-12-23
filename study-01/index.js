@@ -1,6 +1,6 @@
 import { exportLoop } from "../lib/export-loop.js";
 import { clamp, mapvalue } from "../lib/math.js";
-import { packRGBA } from "../lib/palette.js";
+import { packRGBA, palettes } from "../lib/palette.js";
 
 const W = 320;
 const H = 200;
@@ -8,14 +8,17 @@ const H = 200;
 const FRAMES = 60; // 2s @ 30fps
 const ARMS = 3;
 
+const palette = palettes.cyberpunk();
 const frames = [];
 
 for (let frame = 0; frame < FRAMES; frame++) {
     const t = (frame / FRAMES) * Math.PI * 2;
+
+    const shift = Math.round((frame / FRAMES) * 256);
     const frameBuf = Buffer.allocUnsafe(W * H * 4);
     const pixels = new Uint32Array(frameBuf.buffer, frameBuf.byteOffset, W * H);
 
-    // Source 1: Fixed at the center
+    // Fixed at the center
     const centerX = W / 2;
     const centerY = H / 2;
 
@@ -33,12 +36,12 @@ for (let frame = 0; frame < FRAMES; frame++) {
             const angle = Math.atan2(dy, dx); // -PI..+PI
 
             // Twist the rings into a spiral by adding the angle to the phase
-            // const wave = Math.sin(distance * 0.25 + angle * ARMS - t);
+            const wave = Math.sin(distance * 0.25 + angle * ARMS - t);
 
-            // logarithmic spiral
-            const wave = Math.sin(
-                Math.log(distance - 1) * 16 + angle * ARMS - t,
-            );
+            // Logarithmic spiral
+            // const wave = Math.sin(
+            //     Math.log(distance - 1) * 8 + angle * ARMS + t,
+            // );
 
             // domain warping
             // const petals = Math.sin(angle * 6 + t) * 10;
@@ -53,7 +56,10 @@ for (let frame = 0; frame < FRAMES; frame++) {
                 0,
                 255,
             );
-            pixels[row + x] = packRGBA(gray, gray, gray);
+            const colorIndex = Math.round(mapvalue(wave, -1, 1, 0, 255));
+            pixels[row + x] = palette[(colorIndex + shift) & 255];
+            // pixels[row + x] = palette[gray];
+            // pixels[row + x] = packRGBA(gray, gray, gray);
         }
     }
     frames.push(frameBuf);
