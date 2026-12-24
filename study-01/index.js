@@ -1,6 +1,5 @@
 import { exportLoop } from "../lib/export-loop.js";
-import { clamp, mapvalue } from "../lib/math.js";
-import { packRGBA, palettes } from "../lib/palette.js";
+import { clamp, mapvalue, palettes } from "../lib/gfx.js";
 
 const W = 320;
 const H = 200;
