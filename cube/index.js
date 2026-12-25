@@ -1,5 +1,6 @@
 import { exportLoop, savePNG } from "../lib/export-loop.js";
 import {
+    clamp,
     createCanvas,
     drawLine,
     fill,
@@ -12,8 +13,8 @@ const W = 320;
 const H = 200;
 
 // 3s @ 30fps
-const FRAMES = 90;
-const FPS = 30;
+const FRAMES = 180;
+const FPS = 60;
 
 const FOCAL_LENGTH = 200;
 const Z_OFFSET = 4;
@@ -103,9 +104,9 @@ const frames = [];
 for (let frame = 0; frame < FRAMES; frame++) {
     // 1. Compute seamless loop angle t on [0, 2*PI) and drive angleX, angleY, angleZ
     const t = (frame / FRAMES) * Math.PI * 2;
-    const angleX = t * 2;
-    const angleY = t * 2;
-    const angleZ = t * 1;
+    const angleX = t + 0.4;
+    const angleY = 0.55 + Math.sin(t) * 0.35;
+    const angleZ = Math.cos(t) * 0.2;
     // 2. Allocated a fresh canvas for this frame and clear it with BG_COLOR
     const canvas = createCanvas(W, H);
     fill(canvas, BG_COLOR);
