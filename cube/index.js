@@ -103,12 +103,46 @@ function projectPoint([x, y, z]) {
 
 const frames = [];
 
-for (let frame = 0; frame < FRAMES; frame++) {
-    // 1. Compute seamless loop angle t on [0, 2*PI) and drive angleX, angleY, angleZ
-    const t = (frame / FRAMES) * Math.PI * 2;
+/**  Rotation Preset: Continuous spin around Y.
+ *
+ * @param {number} t
+ * @returns {{angleX: number, angleY: number, angleZ: number }}*/
+function demosceneFloat(t) {
     const angleX = t + 0.4;
     const angleY = 0.55 + Math.sin(t) * 0.35;
     const angleZ = Math.cos(t) * 0.2;
+    return { angleX, angleY, angleZ };
+}
+
+/**  Rotation Preset: Cube shows every face.
+ *
+ * @param {number} t
+ * @returns {{angleX: number, angleY: number, angleZ: number }}*/
+function zeroGravityTumble(t) {
+    const angleX = t + 0.4;
+    const angleY = t * 2 + 0.7;
+    const angleZ = t + 0.2;
+    return { angleX, angleY, angleZ };
+}
+
+/**  Rotation Preset: True isometric tilt.
+ *
+ * @param {number} t
+ * @returns {{angleX: number, angleY: number, angleZ: number }}*/
+function isometricTurnTable(t) {
+    const angleX = 0.615;
+    const angleY = t + Math.PI / 4;
+    const angleZ = 0;
+    return { angleX, angleY, angleZ };
+}
+
+for (let frame = 0; frame < FRAMES; frame++) {
+    // 1. Compute seamless loop angle t on [0, 2*PI) and drive angleX, angleY, angleZ
+    const t = (frame / FRAMES) * Math.PI * 2;
+
+    // Apply rotation preset
+    const { angleX, angleY, angleZ } = demosceneFloat(t);
+
     // 2. Allocated a fresh canvas for this frame and clear it with BG_COLOR
     const canvas = createCanvas(W, H);
     fill(canvas, BG_COLOR);
