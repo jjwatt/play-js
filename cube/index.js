@@ -21,7 +21,9 @@ const Z_OFFSET = 4;
 const BG_COLOR = packRGBA(14, 16, 26);
 const LINE_COLOR = packRGBA(80, 235, 255);
 
+/** @typedef {[number, number, number]} Vec3 */
 // 8 corners of a unit cube centered at (0, 0, 0)
+/**  @type {Vec3[]} */
 const VERTICES = [
     [-1, -1, -1], // 0: back-bottom-left
     [1, -1, -1], // 1: back-bottom-right
@@ -34,6 +36,7 @@ const VERTICES = [
 ];
 
 // 12 edges as pairs of indices into VERTICES
+/**  @type {[number, number][]} */
 const EDGES = [
     [0, 1],
     [1, 2],
@@ -55,41 +58,71 @@ const EDGES = [
  * @param {number} angleX
  * @param {number} angleY
  * @param {number} angleZ
- * @returns {[number, number, number]}
+ * @returns {Vec3}
  */
 function rotatePoint([x, y, z], angleX, angleY, angleZ) {
     // 1. Rotate around Y (compute new x, z from current x, z)
+    const cosY = Math.cos(angleY);
+    const sinY = Math.sin(angleY);
+    const xY = x * cosY + z * sinY;
+    const zY = -x * sinY + z * cosY;
+
     // 2. Rotate around X (computer new y, z from updated y, z)
+    const cosX = Math.cos(angleX);
+    const sinX = Math.sin(angleX);
+    const yX = y * cosX - zY * sinX;
+    const zX = y * sinX + zY * cosX;
+
     // 3. Optional: Rotate around Z (compute new x, y from updated x, y)
-    return [x, y, z];
+    const cosZ = Math.cos(angleZ);
+    const sinZ = Math.sin(angleZ);
+    const xZ = xY * cosZ - yX * sinZ;
+    const yZ = xY * sinZ + yX * cosZ;
+    return [xZ, yZ, zX];
 }
 
 /** Translate a 3D point forward along Z and project it onto 2D screen space.
  *
- * @param {[number, number, number]} point
+ * @param {Vec3} point
  * @returns {{ sx: number, sy: number, z: number}}
  */
 function projectPoint([x, y, z]) {
     // 1. Push the point in front of the camera using Z_OFFSET
+    const zCam = z + Z_OFFSET;
     // 2. Apply perspective division with FOCAL_LENGTH and center on (W/2, H/2)
     //    Remember to flip Y so +Y points upward on screen.
-    return { sx: 0, sy: 0, z: 0 };
+    const scale = FOCAL_LENGTH / zCam;
+    const sx = W / 2 + x * scale;
+    const sy = H / 2 - y * scale;
+
+    return { sx, sy, z: zCam };
 }
 
 const frames = [];
 
 for (let frame = 0; frame < FRAMES; frame++) {
     // 1. Compute seamless loop angle t on [0, 2*PI) and drive angleX, angleY, angleZ
+    const t = (frame / FRAMES) * Math.PI * 2;
+    const angleX = t * 2;
+    const angleY = t * 2;
+    const angleZ = t * 1;
     // 2. Allocated a fresh canvas for this frame and clear it with BG_COLOR
     const canvas = createCanvas(W, H);
     fill(canvas, BG_COLOR);
 
     // 3. Transform and project all 8 vertices into an array of { sx, sy, z }
-
+    const projected = VERTICES.map((vertex) =>
+        projectPoint(rotatePoint(vertex, angleX, angleY, angleZ)),
+    );
     // 4. Loop through EDGES:
     //    - Look up the two projected endpoints
     //    - Optional: compute avgZ and use mapvalue + shadeColor for depth cueing
     //    - Call drawLine(canvas, a.sx, a.sy, b.sx, b.sy, color)
+    for (const [i, j] of EDGES) {
+        const a = projected[i];
+        const b = projected[j];
+        drawLine(canvas, a.sx, a.sy, b.sx, b.sy, LINE_COLOR);
+    }
 
     frames.push(canvas.buffer);
 }
