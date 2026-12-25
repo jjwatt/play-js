@@ -18,6 +18,8 @@ const FPS = 60;
 
 const FOCAL_LENGTH = 200;
 const Z_OFFSET = 4;
+const MIN_Z = Z_OFFSET - Math.SQRT2;
+const MAX_Z = Z_OFFSET + Math.SQRT2;
 
 const BG_COLOR = packRGBA(14, 16, 26);
 const LINE_COLOR = packRGBA(80, 235, 255);
@@ -115,16 +117,24 @@ for (let frame = 0; frame < FRAMES; frame++) {
     const projected = VERTICES.map((vertex) =>
         projectPoint(rotatePoint(vertex, angleX, angleY, angleZ)),
     );
-    // 4. Loop through EDGES:
-    //    - Look up the two projected endpoints
-    //    - Optional: compute avgZ and use mapvalue + shadeColor for depth cueing
-    //    - Call drawLine(canvas, a.sx, a.sy, b.sx, b.sy, color)
-    for (const [i, j] of EDGES) {
+
+    // 4. Pair each edge with its average depth and sort back-to-front (largest Z first).
+    const sortedEdges = EDGES.map(([i, j]) => {
         const a = projected[i];
         const b = projected[j];
-        drawLine(canvas, a.sx, a.sy, b.sx, b.sy, LINE_COLOR);
-    }
+        return { a, b, avgZ: (a.z + b.z) * 0.5 };
+    }).sort((e1, e2) => e2.avgZ - e1.avgZ);
 
+    // 5. Shade by depth and draw from back to front
+    for (const { a, b, avgZ } of sortedEdges) {
+        const brightness = clamp(
+            mapvalue(avgZ, MIN_Z, MAX_Z, 1.0, 0.25),
+            0.25,
+            1.0,
+        );
+        const color = shadeColor(LINE_COLOR, brightness);
+        drawLine(canvas, a.sx, a.sy, b.sx, b.sy, color);
+    }
     frames.push(canvas.buffer);
 }
 
