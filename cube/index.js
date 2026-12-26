@@ -26,6 +26,8 @@ const BG_COLOR = packRGBA(14, 16, 26);
 const LINE_COLOR = packRGBA(80, 235, 255);
 const FADE_COLOR = packRGBA(14, 16, 26, 25);
 
+const WARMUP = 45;
+
 /** @typedef {[number, number, number]} Vec3 */
 // 8 corners of a unit cube centered at (0, 0, 0)
 /**  @type {Vec3[]} */
@@ -141,7 +143,7 @@ function isometricTurnTable(t) {
 const canvas = createCanvas(W, H);
 fill(canvas, BG_COLOR);
 
-for (let frame = 0; frame < FRAMES; frame++) {
+for (let frame = -WARMUP; frame < FRAMES; frame++) {
     // Compute seamless loop angle t on [0, 2*PI) and drive angleX, angleY, angleZ
     const t = (frame / FRAMES) * Math.PI * 2;
 
@@ -172,7 +174,10 @@ for (let frame = 0; frame < FRAMES; frame++) {
         const color = shadeColor(LINE_COLOR, brightness);
         drawLine(canvas, a.sx, a.sy, b.sx, b.sy, color);
     }
-    frames.push(Buffer.from(canvas.buffer));
+
+    if (0 <= frame) {
+        frames.push(Buffer.from(canvas.buffer));
+    }
 }
 
 await exportLoop({
