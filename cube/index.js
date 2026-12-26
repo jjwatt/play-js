@@ -1,5 +1,6 @@
 import { exportLoop, savePNG } from "../lib/export-loop.js";
 import {
+    blendFill,
     clamp,
     createCanvas,
     drawLine,
@@ -23,6 +24,7 @@ const MAX_Z = Z_OFFSET + Math.SQRT2;
 
 const BG_COLOR = packRGBA(14, 16, 26);
 const LINE_COLOR = packRGBA(80, 235, 255);
+const FADE_COLOR = packRGBA(14, 16, 26, 25);
 
 /** @typedef {[number, number, number]} Vec3 */
 // 8 corners of a unit cube centered at (0, 0, 0)
@@ -136,30 +138,31 @@ function isometricTurnTable(t) {
     return { angleX, angleY, angleZ };
 }
 
+const canvas = createCanvas(W, H);
+fill(canvas, BG_COLOR);
+
 for (let frame = 0; frame < FRAMES; frame++) {
-    // 1. Compute seamless loop angle t on [0, 2*PI) and drive angleX, angleY, angleZ
+    // Compute seamless loop angle t on [0, 2*PI) and drive angleX, angleY, angleZ
     const t = (frame / FRAMES) * Math.PI * 2;
+
+    blendFill(canvas, FADE_COLOR);
 
     // Apply rotation preset
     const { angleX, angleY, angleZ } = demosceneFloat(t);
 
-    // 2. Allocated a fresh canvas for this frame and clear it with BG_COLOR
-    const canvas = createCanvas(W, H);
-    fill(canvas, BG_COLOR);
-
-    // 3. Transform and project all 8 vertices into an array of { sx, sy, z }
+    // Transform and project all 8 vertices into an array of { sx, sy, z }
     const projected = VERTICES.map((vertex) =>
         projectPoint(rotatePoint(vertex, angleX, angleY, angleZ)),
     );
 
-    // 4. Pair each edge with its average depth and sort back-to-front (largest Z first).
+    // Pair each edge with its average depth and sort back-to-front (largest Z first).
     const sortedEdges = EDGES.map(([i, j]) => {
         const a = projected[i];
         const b = projected[j];
         return { a, b, avgZ: (a.z + b.z) * 0.5 };
     }).sort((e1, e2) => e2.avgZ - e1.avgZ);
 
-    // 5. Shade by depth and draw from back to front
+    // Shade by depth and draw from back to front
     for (const { a, b, avgZ } of sortedEdges) {
         const brightness = clamp(
             mapvalue(avgZ, MIN_Z, MAX_Z, 1.0, 0.25),
@@ -169,7 +172,7 @@ for (let frame = 0; frame < FRAMES; frame++) {
         const color = shadeColor(LINE_COLOR, brightness);
         drawLine(canvas, a.sx, a.sy, b.sx, b.sy, color);
     }
-    frames.push(canvas.buffer);
+    frames.push(Buffer.from(canvas.buffer));
 }
 
 await exportLoop({
