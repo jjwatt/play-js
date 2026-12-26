@@ -1,4 +1,4 @@
-import { exportLoop, savePNG } from "../lib/export-loop.js";
+import { exportLoop } from "../lib/export-loop.js";
 import {
     blendFill,
     clamp,
@@ -13,7 +13,7 @@ import {
 const W = 320;
 const H = 200;
 
-// 3s @ 30fps
+// 3s @ 60fps
 const FRAMES = 180;
 const FPS = 60;
 
@@ -61,7 +61,7 @@ const EDGES = [
 
 /**  Rotate a 3D point around the origin.
  *
- * @param {[number, number, number]} point
+ * @param {Vec3} point
  * @param {number} angleX
  * @param {number} angleY
  * @param {number} angleZ
@@ -74,7 +74,7 @@ function rotatePoint([x, y, z], angleX, angleY, angleZ) {
     const xY = x * cosY + z * sinY;
     const zY = -x * sinY + z * cosY;
 
-    // 2. Rotate around X (computer new y, z from updated y, z)
+    // 2. Rotate around X (compute new y, z from updated y, z)
     const cosX = Math.cos(angleX);
     const sinX = Math.sin(angleX);
     const yX = y * cosX - zY * sinX;
@@ -112,8 +112,8 @@ const frames = [];
  * @param {number} t
  * @returns {{angleX: number, angleY: number, angleZ: number }}*/
 function demosceneFloat(t) {
-    const angleX = t + 0.4;
-    const angleY = 0.55 + Math.sin(t) * 0.35;
+    const angleY = t + 0.4;
+    const angleX = 0.55 + Math.sin(t) * 0.35;
     const angleZ = Math.cos(t) * 0.2;
     return { angleX, angleY, angleZ };
 }
