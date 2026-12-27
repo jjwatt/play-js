@@ -13,8 +13,7 @@ import {
 const W = 320;
 const H = 200;
 
-// 3s @ 60fps
-const FRAMES = 180;
+const FRAMES = 240;
 const FPS = 60;
 
 const FOCAL_LENGTH = 200;
@@ -140,6 +139,13 @@ function isometricTurnTable(t) {
     return { angleX, angleY, angleZ };
 }
 
+function experimentalRot(t) {
+    const angleX = t;
+    const angleY = Math.cos(t);
+    const angleZ = Math.cos(t) + Math.PI / 4;
+    return { angleX, angleY, angleZ };
+}
+
 const canvas = createCanvas(W, H);
 fill(canvas, BG_COLOR);
 
@@ -150,7 +156,7 @@ for (let frame = -WARMUP; frame < FRAMES; frame++) {
     blendFill(canvas, FADE_COLOR);
 
     // Apply rotation preset
-    const { angleX, angleY, angleZ } = demosceneFloat(t);
+    const { angleX, angleY, angleZ } = experimentalRot(t);
 
     // Transform and project all 8 vertices into an array of { sx, sy, z }
     const projected = VERTICES.map((vertex) =>
