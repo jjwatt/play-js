@@ -171,8 +171,8 @@ function drawCube(target, t) {
     }
 }
 
-const SAMPLES = 64;
-const SHUTTER = 1.0;
+const SAMPLES = 32;
+const SHUTTER = 2.0;
 
 const canvas = createCanvas(W, H);
 
@@ -180,13 +180,18 @@ const canvas = createCanvas(W, H);
 const scratch = createCanvas(W, H);
 
 // running R, G, B totals for every pixel
-const acc = new Uint32Array(W * H * 3);
+const acc = new Float32Array(W * H * 3);
 
 for (let frame = 0; frame < FRAMES; frame++) {
     acc.fill(0);
+    let totalWeight = 0;
 
     for (let s = 0; s < SAMPLES; s++) {
-        const subFrame = frame + (s / SAMPLES) * SHUTTER;
+        const u = (s + 0.5) / SAMPLES; // 0..1 across the shutter
+        const weight = 1 - Math.abs(u * 2 - 1); // peaks at 1.0 in the middle, tapers to 0 at edges
+        totalWeight += weight;
+
+        const subFrame = frame + (u - 0.5) * SHUTTER;
         const t = (subFrame / FRAMES) * Math.PI * 2;
 
         fill(scratch, BG_COLOR);
@@ -195,19 +200,20 @@ for (let frame = 0; frame < FRAMES; frame++) {
         for (let i = 0; i < scratch.pixels.length; i++) {
             const p = scratch.pixels[i];
             const j = i * 3;
-            acc[j] += p & 0xff; // R
-            acc[j + 1] += (p >>> 8) & 0xff; // G
-            acc[j + 2] += (p >>> 16) & 0xff; // B
+            acc[j] += (p & 0xff) * weight; // R
+            acc[j + 1] += ((p >>> 8) & 0xff) * weight; // G
+            acc[j + 2] += ((p >>> 16) & 0xff) * weight; // B
         }
     }
 
+    const invWeight = 1 / totalWeight;
     // Divide totals by SAMPLES to get the avg pixel color.
     for (let i = 0; i < canvas.pixels.length; i++) {
         const j = i * 3;
         canvas.pixels[i] = packRGBA(
-            (acc[j] / SAMPLES) | 0,
-            (acc[j + 1] / SAMPLES) | 0,
-            (acc[j + 2] / SAMPLES) | 0,
+            (acc[j] * invWeight + 0.5) | 0,
+            (acc[j + 1] * invWeight + 0.5) | 0,
+            (acc[j + 2] * invWeight + 0.5) | 0,
         );
     }
     frames.push(Buffer.from(canvas.buffer));
