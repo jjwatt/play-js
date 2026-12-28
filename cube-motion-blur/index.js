@@ -2,10 +2,12 @@ import { exportLoop, savePNG } from "../lib/export-loop.js";
 import {
     clamp,
     createCanvas,
+    createMotionBlur,
     drawLine,
     fill,
     mapvalue,
     packRGBA,
+    renderMotionBlur,
     shadeColor,
 } from "../lib/gfx.js";
 
@@ -171,45 +173,21 @@ function drawCube(target, t) {
     }
 }
 
-const SAMPLES = 64;
-const SHUTTER = 1.0;
-
 const canvas = createCanvas(W, H);
-
-// temporary canvas for each sub-frame snapshot
-const scratch = createCanvas(W, H);
-
-// running R, G, B totals for every pixel
-const acc = new Uint32Array(W * H * 3);
+const blur = createMotionBlur(W, H);
 
 for (let frame = 0; frame < FRAMES; frame++) {
-    acc.fill(0);
-
-    for (let s = 0; s < SAMPLES; s++) {
-        const subFrame = frame + (s / SAMPLES) * SHUTTER;
-        const t = (subFrame / FRAMES) * Math.PI * 2;
-
-        fill(scratch, BG_COLOR);
-        drawCube(scratch, t);
-
-        for (let i = 0; i < scratch.pixels.length; i++) {
-            const p = scratch.pixels[i];
-            const j = i * 3;
-            acc[j] += p & 0xff; // R
-            acc[j + 1] += (p >>> 8) & 0xff; // G
-            acc[j + 2] += (p >>> 16) & 0xff; // B
-        }
-    }
-
-    // Divide totals by SAMPLES to get the avg pixel color.
-    for (let i = 0; i < canvas.pixels.length; i++) {
-        const j = i * 3;
-        canvas.pixels[i] = packRGBA(
-            (acc[j] / SAMPLES) | 0,
-            (acc[j + 1] / SAMPLES) | 0,
-            (acc[j + 2] / SAMPLES) | 0,
-        );
-    }
+    renderMotionBlur(
+        blur,
+        canvas,
+        frame,
+        (target, subFrame) => {
+            const t = (subFrame / FRAMES) * Math.PI * 2;
+            fill(target, BG_COLOR);
+            drawCube(target, t);
+        },
+        { samples: 32, filter: "box" },
+    );
     frames.push(Buffer.from(canvas.buffer));
 }
 
