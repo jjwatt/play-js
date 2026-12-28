@@ -24,9 +24,6 @@ const MAX_Z = Z_OFFSET + Math.SQRT2;
 
 const BG_COLOR = packRGBA(14, 16, 26);
 const LINE_COLOR = packRGBA(80, 235, 255);
-const FADE_COLOR = packRGBA(14, 16, 26, 25);
-
-const WARMUP = 45;
 
 /** @typedef {[number, number, number]} Vec3 */
 // 8 corners of a unit cube centered at (0, 0, 0)
