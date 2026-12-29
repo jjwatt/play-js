@@ -144,6 +144,13 @@ function experimentalRot(t) {
     return { angleX, angleY, angleZ };
 }
 
+/**  @import { Canvas } from "../lib/gfx.js" */
+/**
+ * Render cube for angle `t` onto `target`
+ *
+ * @param {Canvas} target
+ * @param {number} t
+ */
 function drawCube(target, t) {
     const { angleX, angleY, angleZ } = zeroGravityTumble(t);
 
