@@ -1,6 +1,7 @@
 import { exportLoop } from "../lib/export-loop.js";
 import {
     clamp,
+    clearDepth,
     createCanvas,
     createMotionBlur,
     fill,
@@ -41,21 +42,34 @@ const HZ = (LZ + 1) / hLen;
 /**  @import { Canvas, Vec3 } from "../lib/gfx.js" */
 
 /**
- * Draw a 2D circle shaded as a lit 3D sphere with a specular highlight.
+ * Draw a 2D circle shaded as a lit 3D sphere using scanline spans.
+ * When `cz` is provided, performs per-pixel depth testing against `canvas.depth`.
  *
  * @param {Canvas} canvas
  * @param {number} cx
  * @param {number} cy
- * @param {number} radius
+ * @param {number} radius - Projected screen radius in pixels
  * @param {number} baseColor - Packed RGBA
  * @param {number} [depthShade=1] - Brightness multiplier for depth cueing
+ * @param {number} [cz] - 3D camera-space Z of the sphere center (+Z into screen)
+ * @param {number} [worldRadius=0] - 3D world-space radius of the sphere
  */
-export function drawSphere(canvas, cx, cy, radius, baseColor, depthShade = 1) {
+export function drawSphere(
+    canvas,
+    cx,
+    cy,
+    radius,
+    baseColor,
+    depthShade = 1,
+    cz,
+    worldRadius = 0,
+) {
     if (radius <= 0) return;
 
-    const { width, height, pixels } = canvas;
-    if (cx + radius < 0 || width <= cx - radius) return;
+    const { width, height, pixels, depth } = canvas;
+    if (cx + radius < 0 || cx - radius >= width) return;
 
+    const useDepth = cz !== undefined;
     const r2 = radius * radius;
     const invR = 1 / radius;
 
@@ -64,7 +78,7 @@ export function drawSphere(canvas, cx, cy, radius, baseColor, depthShade = 1) {
     const bb = (baseColor >>> 16) & 0xff;
 
     const minY = Math.max(0, Math.ceil(cy - radius));
-    const maxY = Math.min(height - 1, Math.ceil(cy + radius));
+    const maxY = Math.min(height - 1, Math.floor(cy + radius));
 
     for (let py = minY; py <= maxY; py++) {
         const dy = py - cy;
@@ -74,7 +88,7 @@ export function drawSphere(canvas, cx, cy, radius, baseColor, depthShade = 1) {
         const halfWidth = Math.sqrt(rem);
         const x0 = Math.max(0, Math.ceil(cx - halfWidth));
         const x1 = Math.min(width - 1, Math.floor(cx + halfWidth));
-        if (x1 < x0) continue;
+        if (x0 > x1) continue;
 
         const ny = -dy * invR;
         const ny2 = ny * ny;
@@ -85,10 +99,17 @@ export function drawSphere(canvas, cx, cy, radius, baseColor, depthShade = 1) {
         for (let px = x0; px <= x1; px++) {
             const nx = (px - cx) * invR;
             const z2 = 1 - nx * nx - ny2;
-            const nz = 0 < z2 ? Math.sqrt(z2) : 0;
+            const nz = z2 > 0 ? Math.sqrt(z2) : 0;
 
-            const diff = Math.max(0, nx * LX + ny * LY + nz * LZ);
-            const spec = Math.max(0, nx * HX + ny * HY + nz * HZ) ** 24;
+            const idx = rowOffset + px;
+            if (useDepth) {
+                const pz = cz - nz * worldRadius;
+                if (pz >= depth[idx]) continue;
+                depth[idx] = pz;
+            }
+
+            const diff = Math.max(0, nx * LX + nyLY + nz * LZ);
+            const spec = Math.max(0, nx * HX + nyHY + nz * HZ) ** 24;
 
             const lit = (0.15 + 0.85 * diff) * depthShade;
             const shine = spec * 0.85 * depthShade;
@@ -97,7 +118,7 @@ export function drawSphere(canvas, cx, cy, radius, baseColor, depthShade = 1) {
             const g = Math.min(255, (bg * lit + 255 * shine) | 0);
             const b = Math.min(255, (bb * lit + 255 * shine) | 0);
 
-            pixels[rowOffset + px] = packRGBA(r, g, b, 255);
+            pixels[idx] = packRGBA(r, g, b, 255);
         }
     }
 }
@@ -443,13 +464,14 @@ function drawVectorBalls(target, phase) {
     const { angleX, angleY, angleZ } = zeroGravityTumble(t * SEQUENCE.length);
     const positions = sampleSequence(SEQUENCE, phase, 0.45);
 
+    // Optional front-to-back sort for faster early-Z rejection (no longer needed for correctness)
     const projected = positions
         .map((pos, i) => {
             const p = projectPoint(rotatePoint(pos, angleX, angleY, angleZ));
             const { color, radius } = BALL_STYLES[i];
             return { ...p, color, radius };
         })
-        .sort((p1, p2) => p2.z - p1.z);
+        .sort((p1, p2) => p1.z - p2.z);
 
     for (const ball of projected) {
         const sr = ball.radius * ball.scale;
@@ -458,7 +480,16 @@ function drawVectorBalls(target, phase) {
             0.35,
             1.0,
         );
-        drawSphere(target, ball.sx, ball.sy, sr, ball.color, depthShade);
+        drawSphere(
+            target,
+            ball.sx,
+            ball.sy,
+            sr,
+            ball.color,
+            depthShade,
+            ball.z,
+            ball.radius,
+        );
     }
 }
 
@@ -473,6 +504,7 @@ for (let frame = 0; frame < FRAMES; frame++) {
         frame,
         (target, subFrame) => {
             fill(target, BG_COLOR);
+            clearDepth(target);
             drawVectorBalls(target, subFrame / FRAMES);
         },
         { samples: 24, filter: "box" },
