@@ -12,7 +12,7 @@ import {
 const W = 320;
 const H = 200;
 
-const FRAMES = 480;
+const FRAMES = 1200;
 const FPS = 60;
 
 const FOCAL_LENGTH = 200;
@@ -214,12 +214,98 @@ function makeDoubleHelix(count, radius = 0.85, height = 2.4, turns = 1.5) {
     return pts;
 }
 
+/**
+ * Build the X.com hollow-bar X silhouette (27 points).
+ * Uses Y-up, X-right coordinates with subtle Z separation between strokes.
+ *
+ * @param {number} [halfW=0.95]
+ * @param {number} [halfH=1.15]
+ * @param {number} [gap=0.26] - Half-width of the hollow diagonal bar
+ * @param {number} [zSep=0.22] - Z offset separating the two strokes
+ * @returns {Vec3[]}
+ */
+function makeXLogo(halfW = 0.95, halfH = 1.15, gap = 0.26, zSep = 0.22) {
+    /** @type {Vec3[]} */
+    const pts = [];
+
+    // Hollow "\" bar: 8 points per rail (16 points)
+    for (let i = 0; i < 8; i++) {
+        const s = (i / 7) * 2 - 1; // -1 (top-left) to +1 (bottom-right)
+        const x = s * halfW;
+        const y = -s * halfH;
+        pts.push([x - gap, y, zSep]);
+        pts.push([x + gap, y, zSep]);
+    }
+
+    // Top and bottom caps closing the hollow bar (2 points)
+    pts.push([-halfW, halfH, zSep]);
+    pts.push([halfW, -halfH, zSep]);
+
+    // Thin "/" slash passing behind the hollow bar (9 points)
+    for (let i = 0; i < 9; i++) {
+        const s = (i / 8) * 2 - 1; // -1 (bottom-left) to +1 (top-right)
+        pts.push([s * halfW, s * halfH, -zSep]);
+    }
+
+    return pts;
+}
+
+/**
+ * Build a 3-layer extruded 3D X (27 points).
+ *
+ * @param {number} [outer=1.15]
+ * @param {number} [inner=0.6]
+ * @param {number} [depth=0.5]
+ * @returns {Vec3[]}
+ */
+function makeExtrudedX(outer = 1.15, inner = 0.6, depth = 0.5) {
+    /** @type {Vec3[]} */
+    const pts = [];
+    /** @type {[number, number][]} */
+    const layer = [
+        [-outer, outer],
+        [outer, outer],
+        [-inner, inner],
+        [inner, inner],
+        [0, 0],
+        [-inner, -inner],
+        [inner, -inner],
+        [-outer, -outer],
+        [outer, -outer],
+    ];
+
+    for (const z of [-depth, 0, depth]) {
+        for (const [x, y] of layer) {
+            pts.push([x, y, z]);
+        }
+    }
+
+    return pts;
+}
+
 const SHAPES = {
     cube: makeCubeLattice(),
     sphere: makeFibonacciSphere(BALL_STYLES.length),
     torus: makeTorus(9, 3),
     helix: makeDoubleHelix(BALL_STYLES.length),
+    x: makeXLogo(),
 };
+
+// Pick one shape:
+// const SEQUENCE = [SHAPES.torus];
+
+// Or compose a hybrid shape:
+// const ROUNDED_CUBE = blendShapes(SHAPES.cube, SHAPES.sphere, 0.5);
+// const SEQUENCE = [SHAPES.cube, ROUNDED_CUBE];
+
+// Or cycle through all four:
+const SEQUENCE = [
+    SHAPES.x,
+    SHAPES.cube,
+    SHAPES.sphere,
+    SHAPES.torus,
+    SHAPES.helix,
+];
 
 /**
  * Linerarly interpolate between two equal-length shapes.
@@ -354,7 +440,7 @@ function projectPoint([x, y, z]) {
  */
 function drawVectorBalls(target, phase) {
     const t = phase * Math.PI * 2;
-    const { angleX, angleY, angleZ } = demosceneFloat(t);
+    const { angleX, angleY, angleZ } = zeroGravityTumble(t * SEQUENCE.length);
     const positions = sampleSequence(SEQUENCE, phase, 0.45);
 
     const projected = positions
@@ -375,16 +461,6 @@ function drawVectorBalls(target, phase) {
         drawSphere(target, ball.sx, ball.sy, sr, ball.color, depthShade);
     }
 }
-
-// Pick one shape:
-// const SEQUENCE = [SHAPES.torus];
-
-// Or compose a hybrid shape:
-// const ROUNDED_CUBE = blendShapes(SHAPES.cube, SHAPES.sphere, 0.5);
-// const SEQUENCE = [SHAPES.cube, ROUNDED_CUBE];
-
-// Or cycle through all four:
-const SEQUENCE = [SHAPES.cube, SHAPES.sphere, SHAPES.torus, SHAPES.helix];
 
 const canvas = createCanvas(W, H);
 const blur = createMotionBlur(W, H);
