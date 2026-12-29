@@ -360,6 +360,7 @@ const SCENE = {
     /** @type {MotionBlurOptions} */
     blur: { samples: 24, filter: "box" },
     faceShape: SHAPES.x,
+    sway: { x: 0.12, y: 0.25 }, // set both to 0 for a static hold
     // Swap to [SHAPES.torus] for a single shape, or blendShapes(SHAPES.cube, SHAPES.sphere, 0.5) for a hybrid
     sequence: [
         SHAPES.x,
@@ -381,9 +382,8 @@ const MAX_Z = SCENE.zOffset + SCENE.maxDist;
  */
 function drawVectorBalls(target, phase) {
     const t = phase * Math.PI * 2;
-    const { angleX, angleY, angleZ } = SCENE.rotation(
-        t * SCENE.sequence.length,
-    );
+    const slotT = t * SCENE.sequence.length;
+    const { angleX, angleY, angleZ } = SCENE.rotation(slotT);
     const positions = sampleSequence(SCENE.sequence, phase, SCENE.hold);
     const face = sampleFaceAmount(
         SCENE.sequence,
@@ -392,16 +392,25 @@ function drawVectorBalls(target, phase) {
         SCENE.faceShape,
     );
 
+    const swayX = Math.sin(slotT) * SCENE.sway.x * face;
+    const swayY = Math.sin(slotT * 2) * SCENE.sway.y * face;
+
     /** @type {(pos: Vec3) => Vec3} */
     let rotate;
     if (face === 0) {
         rotate = (pos) => rotatePoint(pos, angleX, angleY, angleZ);
     } else if (face === 1) {
-        rotate = (pos) => pos;
+        rotate = (pos) => rotatePoint(pos, swayX, swayY, 0);
     } else {
         const { axis, angle } = eulerToAxisAngle(angleX, angleY, angleZ);
         const scaledAngle = angle * (1 - face);
-        rotate = (pos) => rotateAxisAngle(pos, axis, scaledAngle);
+        rotate = (pos) =>
+            rotatePoint(
+                rotateAxisAngle(pos, axis, scaledAngle),
+                swayX,
+                swayY,
+                0,
+            );
     }
 
     const projected = positions
