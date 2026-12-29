@@ -102,12 +102,26 @@ export function drawSphere(canvas, cx, cy, radius, baseColor, depthShade = 1) {
     }
 }
 
-/**  @type {Vec3[]} */
-const POINTS = [];
+const SHELL_COLORS = [
+    packRGBA(255, 220, 80), // 0: core (gold)
+    packRGBA(255, 80, 170), // 1: face centers (magenta)
+    packRGBA(110, 130, 255), // 2: edge midpoints (indigo)
+    packRGBA(80, 235, 255), // 3: corners (cyan)
+];
+
+/**  @typedef {{ pos: Vec3, color: number }} Ball */
+
+/**  @type {Ball[]} */
+const BALLS = [];
 for (let x = -1; x <= 1; x++) {
     for (let y = -1; y <= 1; y++) {
         for (let z = -1; z <= 1; z++) {
-            POINTS.push([x, y, z]);
+            const shell = x * x + y * y + z * z;
+            // const shell = (x + y + z + 3) % 3;
+            BALLS.push({
+                pos: [x, y, z],
+                color: SHELL_COLORS[shell],
+            });
         }
     }
 }
@@ -197,19 +211,19 @@ function projectPoint([x, y, z]) {
 function drawVectorBalls(target, t) {
     const { angleX, angleY, angleZ } = demosceneFloat(t);
 
-    const projected = POINTS.map((point) =>
-        projectPoint(rotatePoint(point, angleX, angleY, angleZ)),
-    );
-    const sorted = projected.sort((p1, p2) => p2.z - p1.z);
+    const projected = BALLS.map(({ pos, color }) => {
+        const p = projectPoint(rotatePoint(pos, angleX, angleY, angleZ));
+        return { ...p, color };
+    }).sort((p1, p2) => p2.z - p1.z);
 
-    for (const ball of sorted) {
+    for (const ball of projected) {
         const sr = BALL_RADIUS * ball.scale;
         const depthShade = clamp(
             mapvalue(ball.z, MIN_Z, MAX_Z, 1.0, 0.35),
             0.35,
             1.0,
         );
-        drawSphere(target, ball.sx, ball.sy, sr, BALL_COLOR, depthShade);
+        drawSphere(target, ball.sx, ball.sy, sr, ball.color, depthShade);
     }
 }
 
