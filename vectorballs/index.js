@@ -12,7 +12,7 @@ import {
 const W = 320;
 const H = 200;
 
-const FRAMES = 180;
+const FRAMES = 480;
 const FPS = 60;
 
 const FOCAL_LENGTH = 200;
@@ -109,21 +109,165 @@ const SHELL_COLORS = [
     packRGBA(80, 235, 255), // 3: corners (cyan)
 ];
 
-/**  @typedef {{ pos: Vec3, color: number }} Ball */
+const SHELL_RADII = [0.36, 0.26, 0.18, 0.28];
 
-/**  @type {Ball[]} */
-const BALLS = [];
+/**  @typedef {{ pos: Vec3, color: number, radius: number}} BallStyle */
+
+/**  @type {BallStyle[]} */
+const BALL_STYLES = [];
 for (let x = -1; x <= 1; x++) {
     for (let y = -1; y <= 1; y++) {
         for (let z = -1; z <= 1; z++) {
             const shell = x * x + y * y + z * z;
             // const shell = (x + y + z + 3) % 3;
-            BALLS.push({
+            BALL_STYLES.push({
                 pos: [x, y, z],
                 color: SHELL_COLORS[shell],
+                radius: SHELL_RADII[shell],
             });
         }
     }
+}
+
+/**  @returns {Vec3[]} */
+function makeCubeLattice() {
+    /**  @type {Vec3[]} */
+    const pts = [];
+    for (let x = -1; x <= 1; x++) {
+        for (let y = -1; y <= 1; y++) {
+            for (let z = -1; z <= 1; z++) {
+                pts.push([x, y, z]);
+            }
+        }
+    }
+    return pts;
+}
+
+/**
+ * Evenly distribute points on a sphere using the golden angle.
+ *
+ * @param {number} count
+ * @param {number} [radius=1.45]
+ * @returns {Vec3[]}
+ */
+function makeFibonacciSphere(count, radius = 1.45) {
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+    /**  @type {Vec3[]} */
+    const pts = [];
+    for (let i = 0; i < count; i++) {
+        const y = 1 - ((i + 0.5) / count) * 2;
+        const ringR = Math.sqrt(1 - y * y);
+        const theta = i * goldenAngle;
+        pts.push([
+            Math.cos(theta) * ringR * radius,
+            y * radius,
+            Math.sin(theta) * ringR * radius,
+        ]);
+    }
+    return pts;
+}
+
+/**
+ * Build a 3D torus out of `rings` cross-sections of `segments` balls (9 x 3 = 27).
+ *
+ * @param {number} [rings=9]
+ * @param {number} [segments=3]
+ * @param {number} [majorR=1.15]
+ * @param {number} [minorR=0.45]
+ * @returns {Vec3[]}
+ */
+function makeTorus(rings = 9, segments = 3, majorR = 1.15, minorR = 0.45) {
+    /** @type {Vec3[]} */
+    const pts = [];
+    for (let r = 0; r < rings; r++) {
+        const u = (r / rings) * Math.PI * 2;
+        const cosU = Math.cos(u);
+        const sinU = Math.sin(u);
+        for (let s = 0; s < segments; s++) {
+            const v = (s / segments) * Math.PI * 2;
+            const ringDist = majorR + minorR * Math.cos(v);
+            pts.push([ringDist * cosU, minorR * Math.sin(v), ringDist * sinU]);
+        }
+    }
+    return pts;
+}
+
+/**
+ * Two intertwined spiral strands running vertically along Y.
+ *
+ * @param {number} count
+ * @param {number} [radius=0.85]
+ * @param {number} [height=2.4]
+ * @param {number} [turns=1.5]
+ * @returns {Vec3[]}
+ */
+function makeDoubleHelix(count, radius = 0.85, height = 2.4, turns = 1.5) {
+    /** @type {Vec3[]} */
+    const pts = [];
+    for (let i = 0; i < count; i++) {
+        const f = i / (count - 1);
+        const y = (f - 0.5) * height;
+        const strand = i % 2;
+        const theta = f * Math.PI * 2 * turns + strand * Math.PI;
+        pts.push([Math.cos(theta) * radius, y, Math.sin(theta) * radius]);
+    }
+    return pts;
+}
+
+const SHAPES = {
+    cube: makeCubeLattice(),
+    sphere: makeFibonacciSphere(BALL_STYLES.length),
+    torus: makeTorus(9, 3),
+    helix: makeDoubleHelix(BALL_STYLES.length),
+};
+
+/**
+ * Linerarly interpolate between two equal-length shapes.
+ *
+ * @param {Vec3[]} shapeA
+ * @param {Vec3[]} shapeB
+ * @param {number} alpha - 0 returns shapeA, 1 returns shapeB
+ * @returns {Vec3[]}
+ */
+function blendShapes(shapeA, shapeB, alpha) {
+    /**  @type {Vec3[]} */
+    const out = [];
+    for (let i = 0; i < shapeA.length; i++) {
+        const [ax, ay, az] = shapeA[i];
+        const [bx, by, bz] = shapeB[i];
+        out.push([
+            ax + (bx - ax) * alpha,
+            ay + (by - ay) * alpha,
+            az + (bz - az) * alpha,
+        ]);
+    }
+    return out;
+}
+
+/**
+ * Sample a cyclic sequence of shapes at normalized loop progress `phase`.
+ * If `shapes` has only one entry, returns it directly with no morphing.
+ *
+ * @param {Vec3[][]} shapes
+ * @param {number} phase - Loop progress (any real number; wraps cleanly into [0, 1))
+ * @param {number} [hold=0.45] - Fraction of each slot spent holding the shape before morphing
+ * @returns {Vec3[]}
+ */
+function sampleSequence(shapes, phase, hold = 0.45) {
+    if (shapes.length === 1) return shapes[0];
+
+    // Safe modulo so negative sub-frames on frame 0 wrap to the end of the loop
+    const wrapped = ((phase % 1) + 1) % 1;
+    const slot = wrapped * shapes.length;
+    const idx = Math.floor(slot);
+    const local = slot - idx;
+
+    if (local <= hold) return shapes[idx];
+
+    const u = (local - hold) / (1 - hold);
+    const eased = u * u * (3 - 2 * u); // smoothstep
+    const nextIdx = (idx + 1) % shapes.length;
+    return blendShapes(shapes[idx], shapes[nextIdx], eased);
 }
 
 /**  Rotate a 3D point around the origin.
@@ -203,21 +347,26 @@ function projectPoint([x, y, z]) {
 }
 
 /**
- * Render all vector balls for angle `t` onto `target`
+ * Render all vector balls for loop progress `phase` onto `target`.
  *
  * @param {Canvas} target
- * @param {number} t
+ * @param {number} phase - Normalized loop progress (subFrame / FRAMES)
  */
-function drawVectorBalls(target, t) {
+function drawVectorBalls(target, phase) {
+    const t = phase * Math.PI * 2;
     const { angleX, angleY, angleZ } = demosceneFloat(t);
+    const positions = sampleSequence(SEQUENCE, phase, 0.45);
 
-    const projected = BALLS.map(({ pos, color }) => {
-        const p = projectPoint(rotatePoint(pos, angleX, angleY, angleZ));
-        return { ...p, color };
-    }).sort((p1, p2) => p2.z - p1.z);
+    const projected = positions
+        .map((pos, i) => {
+            const p = projectPoint(rotatePoint(pos, angleX, angleY, angleZ));
+            const { color, radius } = BALL_STYLES[i];
+            return { ...p, color, radius };
+        })
+        .sort((p1, p2) => p2.z - p1.z);
 
     for (const ball of projected) {
-        const sr = BALL_RADIUS * ball.scale;
+        const sr = ball.radius * ball.scale;
         const depthShade = clamp(
             mapvalue(ball.z, MIN_Z, MAX_Z, 1.0, 0.35),
             0.35,
@@ -226,6 +375,16 @@ function drawVectorBalls(target, t) {
         drawSphere(target, ball.sx, ball.sy, sr, ball.color, depthShade);
     }
 }
+
+// Pick one shape:
+// const SEQUENCE = [SHAPES.torus];
+
+// Or compose a hybrid shape:
+// const ROUNDED_CUBE = blendShapes(SHAPES.cube, SHAPES.sphere, 0.5);
+// const SEQUENCE = [SHAPES.cube, ROUNDED_CUBE];
+
+// Or cycle through all four:
+const SEQUENCE = [SHAPES.cube, SHAPES.sphere, SHAPES.torus, SHAPES.helix];
 
 const canvas = createCanvas(W, H);
 const blur = createMotionBlur(W, H);
@@ -237,9 +396,8 @@ for (let frame = 0; frame < FRAMES; frame++) {
         canvas,
         frame,
         (target, subFrame) => {
-            const t = (subFrame / FRAMES) * Math.PI * 2;
             fill(target, BG_COLOR);
-            drawVectorBalls(target, t);
+            drawVectorBalls(target, subFrame / FRAMES);
         },
         { samples: 24, filter: "box" },
     );
