@@ -6,11 +6,13 @@ import {
     createLight,
     createMotionBlur,
     drawSphere,
+    eulerToAxisAngle,
     fill,
     mapvalue,
     packRGBA,
     projectPoint,
     renderMotionBlur,
+    rotateAxisAngle,
     rotatePoint,
 } from "../lib/gfx.js";
 
@@ -274,6 +276,41 @@ function sampleSequence(shapes, phase, hold = 0.45) {
     return blendShapes(shapes[idx], shapes[nextIdx], eased);
 }
 
+/**
+ * Compute how strongly the formation should face the camera (0 = full tumble,
+ * 1 = unrotated front view) so `targetShape` stays readable during its hold.
+ *
+ * @param {Vec3[][]} shapes
+ * @param {number} phase - Loop progress (wraps cleanly into [0, 1) for negative sub-frames)
+ * @param {number} hold - Fraction of each slot spent holding before morphing
+ * @param {Vec3[] | null} targetShape
+ * @returns {number}
+ */
+function sampleFaceAmount(shapes, phase, hold, targetShape) {
+    if (!targetShape) return 0;
+
+    const targetIdx = shapes.indexOf(targetShape);
+    if (targetIdx === -1) return 0;
+    if (shapes.length === 1) return 1;
+
+    const wrapped = ((phase % 1) + 1) % 1;
+    const slot = wrapped * shapes.length;
+    const idx = Math.floor(slot);
+    const local = slot - idx;
+    const nextIdx = (idx + 1) % shapes.length;
+
+    if (local <= hold) {
+        return idx === targetIdx ? 1 : 0;
+    }
+
+    const u = (local - hold) / (1 - hold);
+    const eased = u * u * (3 - 2 * u); // smoothstep
+
+    if (idx === targetIdx) return 1 - eased; // morphing out of target: 1 -> 0
+    if (nextIdx === targetIdx) return eased; // morphing into target:   0 -> 1
+    return 0;
+}
+
 /** @type {Record<string, (t: number) => EulerAngles>} */
 const ROTATIONS = {
     /** Continuous spin around Y with gentle pitch/roll wobble. */
@@ -322,6 +359,7 @@ const SCENE = {
     rotation: ROTATIONS.zeroGravityTumble,
     /** @type {MotionBlurOptions} */
     blur: { samples: 24, filter: "box" },
+    faceShape: SHAPES.x,
     // Swap to [SHAPES.torus] for a single shape, or blendShapes(SHAPES.cube, SHAPES.sphere, 0.5) for a hybrid
     sequence: [
         SHAPES.x,
@@ -347,11 +385,28 @@ function drawVectorBalls(target, phase) {
         t * SCENE.sequence.length,
     );
     const positions = sampleSequence(SCENE.sequence, phase, SCENE.hold);
+    const face = sampleFaceAmount(
+        SCENE.sequence,
+        phase,
+        SCENE.hold,
+        SCENE.faceShape,
+    );
 
-    // Front-to-back sort maximizes early-Z rejection in drawSphere
+    /** @type {(pos: Vec3) => Vec3} */
+    let rotate;
+    if (face === 0) {
+        rotate = (pos) => rotatePoint(pos, angleX, angleY, angleZ);
+    } else if (face === 1) {
+        rotate = (pos) => pos;
+    } else {
+        const { axis, angle } = eulerToAxisAngle(angleX, angleY, angleZ);
+        const scaledAngle = angle * (1 - face);
+        rotate = (pos) => rotateAxisAngle(pos, axis, scaledAngle);
+    }
+
     const projected = positions
         .map((pos, i) => {
-            const rotated = rotatePoint(pos, angleX, angleY, angleZ);
+            const rotated = rotate(pos);
             const p = projectPoint(
                 rotated,
                 target.width,
