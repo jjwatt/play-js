@@ -1,35 +1,107 @@
+import assert from "node:assert/strict";
 import { savePNG } from "./lib/export-loop.js";
-import { createCanvas, drawLine, fill, packRGBA, palettes } from "./lib/gfx.js";
+import {
+    blendColor,
+    createCanvas,
+    drawLine,
+    fill,
+    fillRect,
+    packRGBA,
+} from "./lib/gfx.js";
 
-const canvas = createCanvas(320, 200);
-const cx = canvas.width / 2;
-const cy = canvas.height / 2;
+const W = 320;
+const H = 200;
 
-fill(canvas, packRGBA(18, 20, 30));
+const BG = packRGBA(14, 16, 26);
+const LIGHT_BAR = packRGBA(220, 225, 235);
+const CYAN = packRGBA(80, 235, 255);
+const MAGENTA = packRGBA(255, 80, 170);
+const GOLD_HALF = packRGBA(255, 220, 80, 128);
+const CYAN_HALF = packRGBA(80, 235, 255, 128);
+const MAGENTA_HALF = packRGBA(255, 80, 170, 128);
+const INVISIBLE = packRGBA(255, 255, 255, 0);
 
-// 1. Starburst covering all 8 octants (radius 220 extends past all four edges)
-const palette = palettes.rainbow();
-const rays = 36;
-const radius = 220;
+function verifyLines() {
+    const c = createCanvas(32, 32);
+    const expected = blendColor(BG, CYAN_HALF);
 
-for (let i = 0; i < rays; i++) {
-    const angle = (i / rays) * Math.PI * 2;
-    const x2 = cx + Math.cos(angle) * radius;
-    const y2 = cy + Math.sin(angle) * radius;
-    const color = palette[Math.floor((i / rays) * 256)];
+    // 1. Every pixel on a single blended line should be blended exactly once
+    fill(c, BG);
+    drawLine(c, 2, 2, 29, 25, CYAN_HALF);
 
-    drawLine(canvas, cx, cy, x2, y2, color);
+    let touched = 0;
+    for (let i = 0; i < c.pixels.length; i++) {
+        const p = c.pixels[i];
+        if (p === expected) {
+            touched++;
+        } else {
+            assert.equal(p, BG, `Unexpected pixel value at index ${i}`);
+        }
+    }
+    assert.ok(touched > 0, "Blended line should modify at least one pixel");
+
+    // 2. Alpha = 0 and non-finite endpoints should be no-ops
+    fill(c, BG);
+    drawLine(c, 0, 0, 31, 31, INVISIBLE);
+    drawLine(c, Number.NaN, 0, 10, 10, CYAN);
+    drawLine(c, 0, Number.POSITIVE_INFINITY, 10, 10, CYAN);
+    for (let i = 0; i < c.pixels.length; i++) {
+        assert.equal(c.pixels[i], BG);
+    }
+
+    // 3. Clipping past the left edge must not wrap onto the previous row
+    fill(c, BG);
+    drawLine(c, -10, 10, 5, 10, MAGENTA);
+    assert.equal(c.pixels[10 * c.width + 0], MAGENTA);
+    assert.equal(c.pixels[10 * c.width + 5], MAGENTA);
+    assert.equal(c.pixels[9 * c.width + (c.width - 1)], BG);
 }
 
-// 2. Backwards horizontal and vertical lines clipped on both ends
-const white = packRGBA(255, 255, 255);
-drawLine(canvas, canvas.width + 40, cy, -40, cy, white);
-drawLine(canvas, cx, canvas.height + 40, cx, -40, white);
+verifyLines();
 
-// 3. Completely off-screen line (should draw nothing and not wrap)
-drawLine(canvas, -60, -20, -10, canvas.height + 20, packRGBA(255, 0, 0));
+const canvas = createCanvas(W, H);
+fill(canvas, BG);
 
-// 4. Zero-length line (checks that the loop terminates cleanly on a single pixel)
-drawLine(canvas, cx, cy, cx, cy, packRGBA(255, 255, 0));
+// Light backdrop strip on the right to make alpha blending visible
+fillRect(canvas, 200, 16, 80, H - 32, LIGHT_BAR);
 
-await savePNG(canvas, "line-test");
+// Opaque starburst on the left
+const leftCx = 90;
+const leftCy = H / 2;
+for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    drawLine(
+        canvas,
+        leftCx,
+        leftCy,
+        leftCx + Math.cos(a) * 150,
+        leftCy + Math.sin(a) * 150,
+        i % 2 === 0 ? CYAN : MAGENTA,
+    );
+}
+
+// Blended starburst on the right
+const rightCx = 230;
+const rightCy = H / 2;
+for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    drawLine(
+        canvas,
+        rightCx,
+        rightCy,
+        rightCx + Math.cos(a) * 130,
+        rightCy + Math.sin(a) * 130,
+        i % 2 === 0 ? CYAN_HALF : MAGENTA_HALF,
+    );
+}
+
+// Translucent crosshatch in the middle
+for (let offset = -36; offset <= 36; offset += 12) {
+    drawLine(canvas, 130 + offset, 25, 195 + offset, 175, GOLD_HALF);
+    drawLine(canvas, 195 + offset, 25, 130 + offset, 175, GOLD_HALF);
+}
+
+drawLine(canvas, 0, 0, W - 1, H - 1, INVISIBLE);
+
+await savePNG(canvas, "test-lines");
+console.log("test-lines.js passed and wrote out/test-lines.png");
