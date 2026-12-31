@@ -1,5 +1,6 @@
 import { exportLoop } from "../lib/export-loop.js";
 import {
+    clearDepth,
     createCanvas,
     createLight,
     createMotionBlur,
@@ -7,6 +8,7 @@ import {
     faceNormal,
     fill,
     fillTriangle,
+    fillTriangleDepth,
     isFrontFacing,
     packRGBA,
     projectPoint,
@@ -15,7 +17,7 @@ import {
     shadeFace,
 } from "../lib/gfx.js";
 
-/** @import { Canvas, Light, MotionBlurOptions, Vec3 } from "../lib/gfx.js" */
+/** @import { Canvas, MotionBlurOptions, Vec3 } from "../lib/gfx.js" */
 /** @typedef {{ indices: [number, number, number], color: number }} Face */
 /** @typedef {{ vertices: Vec3[], faces: Face[] }} Mesh */
 
@@ -122,6 +124,37 @@ function makeGlenzCubeMesh(size, colorA, colorB) {
     return { vertices, faces };
 }
 
+/**
+ * Combine two intersecting cubes (the second rotated 45 deg on X and Y) into one mesh.
+ *
+ * @param {number} size
+ * @param {number[]} colorsA
+ * @param {number[]} colorsB
+ * @returns {Mesh}
+ */
+function makeTwinCubesMesh(size, colorsA, colorsB) {
+    const a = makeCubeMesh(size, colorsA);
+    const b = makeCubeMesh(size, colorsB);
+    const offset = a.vertices.length;
+
+    const rotatedBVerts = b.vertices.map((v) =>
+        rotatePoint(v, Math.PI / 4, Math.PI / 4, 0),
+    );
+    const shiftedBFaces = b.faces.map((f) => ({
+        indices: /** @type {[number, number, number]} */ ([
+            f.indices[0] + offset,
+            f.indices[1] + offset,
+            f.indices[2] + offset,
+        ]),
+        color: f.color,
+    }));
+
+    return {
+        vertices: [...a.vertices, ...rotatedBVerts],
+        faces: [...a.faces, ...shiftedBFaces],
+    };
+}
+
 const CUBE_FACE_COLORS = [
     packRGBA(80, 235, 255), // front (cyan)
     packRGBA(255, 80, 170), // back (magenta)
@@ -134,9 +167,28 @@ const CUBE_FACE_COLORS = [
 const MESHES = {
     cube: makeCubeMesh(1.05, CUBE_FACE_COLORS),
     glenzCube: makeGlenzCubeMesh(
-        1.05,
+        1.2,
         packRGBA(80, 225, 255),
         packRGBA(235, 245, 255),
+    ),
+    twinCubes: makeTwinCubesMesh(
+        0.95,
+        [
+            packRGBA(80, 235, 255),
+            packRGBA(90, 255, 180),
+            packRGBA(110, 130, 255),
+        ],
+        [
+            packRGBA(255, 80, 170),
+            packRGBA(255, 220, 80),
+            packRGBA(255, 130, 80),
+        ],
+    ),
+    // Fits strictly inside glenzCube (0.58 * sqrt(3) ≈ 1.00 < 1.2)
+    innerCore: makeTwinCubesMesh(
+        0.58,
+        [packRGBA(255, 80, 170), packRGBA(255, 220, 80)],
+        [packRGBA(255, 130, 80), packRGBA(110, 130, 255)],
     ),
 };
 
@@ -153,9 +205,17 @@ const SCENE = {
     zOffset: 4.5,
     bgColor: packRGBA(14, 16, 26),
     gridColor: packRGBA(36, 44, 72),
+
+    // Try these 3 combinations:
+    //   1. Glenz shell + Z-buffered core: mode: "glenz", mesh: MESHES.glenzCube, innerMesh: MESHES.innerCore
+    //   2. Hollow Glenz cube:             mode: "glenz", mesh: MESHES.glenzCube, innerMesh: null
+    //   3. Solo intersecting twin cubes:  mode: "solid", mesh: MESHES.twinCubes, innerMesh: null
     /** @type {"solid" | "glenz"} */
     mode: "glenz",
     mesh: MESHES.glenzCube,
+    /** @type {Mesh | null} */
+    innerMesh: MESHES.innerCore,
+
     backAlpha: 95,
     frontAlpha: 145,
     light: createLight(-0.45, 0.55, 0.7, {
@@ -185,19 +245,15 @@ function drawBackdrop(target) {
 }
 
 /**
- * Render a convex triangle mesh in either opaque flat-shaded mode or two-pass Glenz mode.
+ * Render any opaque mesh (including non-convex or intersecting meshes) using the Z-buffer.
  *
  * @param {Canvas} target
  * @param {Mesh} mesh
- * @param {number} phase - Normalized loop progress (subFrame / frames)
+ * @param {number} angleX
+ * @param {number} angleY
+ * @param {number} angleZ
  */
-function drawMesh(target, mesh, phase) {
-    const t = phase * Math.PI * 2;
-    const angleX = t + 0.4;
-    const angleY = t * 2 + 0.7;
-    const angleZ = t + 0.2;
-
-    // 1. Transform and project every vertex once
+function drawOpaqueMeshDepth(target, mesh, angleX, angleY, angleZ) {
     const rotated = mesh.vertices.map((v) =>
         rotatePoint(v, angleX, angleY, angleZ),
     );
@@ -211,7 +267,57 @@ function drawMesh(target, mesh, phase) {
         ),
     );
 
-    // 2. Partition triangles into back-facing and front-facing lists
+    for (const face of mesh.faces) {
+        const [i0, i1, i2] = face.indices;
+        const v0 = rotated[i0];
+        const normal = faceNormal(v0, rotated[i1], rotated[i2]);
+        if (!isFrontFacing(v0, normal, SCENE.zOffset)) continue;
+
+        const p0 = projected[i0];
+        const p1 = projected[i1];
+        const p2 = projected[i2];
+        const shaded = shadeFace(face.color, normal, SCENE.light);
+
+        fillTriangleDepth(
+            target,
+            p0.sx,
+            p0.sy,
+            p0.z,
+            p1.sx,
+            p1.sy,
+            p1.z,
+            p2.sx,
+            p2.sy,
+            p2.z,
+            shaded,
+        );
+    }
+}
+
+/**
+ * Render a convex translucent Glenz shell (back faces, optional inner pass, front faces).
+ *
+ * @param {Canvas} target
+ * @param {Mesh} mesh
+ * @param {number} angleX
+ * @param {number} angleY
+ * @param {number} angleZ
+ * @param {(() => void) | null} [drawInner=null]
+ */
+function drawGlenzMesh(target, mesh, angleX, angleY, angleZ, drawInner = null) {
+    const rotated = mesh.vertices.map((v) =>
+        rotatePoint(v, angleX, angleY, angleZ),
+    );
+    const projected = rotated.map((v) =>
+        projectPoint(
+            v,
+            target.width,
+            target.height,
+            SCENE.focalLength,
+            SCENE.zOffset,
+        ),
+    );
+
     /** @type {Array<{ indices: [number, number, number], color: number, normal: Vec3 }>} */
     const backFaces = [];
     /** @type {Array<{ indices: [number, number, number], color: number, normal: Vec3 }>} */
@@ -223,9 +329,17 @@ function drawMesh(target, mesh, phase) {
         const normal = faceNormal(v0, rotated[i1], rotated[i2]);
 
         if (isFrontFacing(v0, normal, SCENE.zOffset)) {
-            frontFaces.push({ indices: face.indices, color: face.color, normal });
-        } else if (SCENE.mode === "glenz") {
-            backFaces.push({ indices: face.indices, color: face.color, normal });
+            frontFaces.push({
+                indices: face.indices,
+                color: face.color,
+                normal,
+            });
+        } else {
+            backFaces.push({
+                indices: face.indices,
+                color: face.color,
+                normal,
+            });
         }
     }
 
@@ -248,18 +362,48 @@ function drawMesh(target, mesh, phase) {
         fillTriangle(target, p0.sx, p0.sy, p1.sx, p1.sy, p2.sx, p2.sy, shaded);
     };
 
-    // 3. Pass 1 (Glenz only): inner walls of back faces
-    if (SCENE.mode === "glenz") {
-        for (const tri of backFaces) {
-            drawTri(tri, SCENE.backAlpha, true);
-        }
+    // Pass 1: inner walls of back faces
+    for (const tri of backFaces) {
+        drawTri(tri, SCENE.backAlpha, true);
     }
 
-    // 4. Pass 2: front faces
-    const frontAlpha = SCENE.mode === "glenz" ? SCENE.frontAlpha : 255;
-    for (const tri of frontFaces) {
-        drawTri(tri, frontAlpha, false);
+    // Pass 2: optional opaque Z-buffered mesh strictly inside the shell
+    if (drawInner) {
+        drawInner();
     }
+
+    // Pass 3: front faces over everything
+    for (const tri of frontFaces) {
+        drawTri(tri, SCENE.frontAlpha, false);
+    }
+}
+
+/**
+ * Render one complete frame (backdrop + active scene mode) at normalized loop progress `phase`.
+ *
+ * @param {Canvas} target
+ * @param {number} phase - subFrame / frames
+ */
+function drawScene(target, phase) {
+    drawBackdrop(target);
+    clearDepth(target);
+
+    const t = phase * Math.PI * 2;
+    const angleX = t + 0.4;
+    const angleY = t * 2 + 0.7;
+    const angleZ = t + 0.2;
+
+    if (SCENE.mode === "solid") {
+        drawOpaqueMeshDepth(target, SCENE.mesh, angleX, angleY, angleZ);
+        return;
+    }
+
+    const inner = SCENE.innerMesh;
+    const drawInner = inner
+        ? () => drawOpaqueMeshDepth(target, inner, -angleX, -angleY, angleZ)
+        : null;
+
+    drawGlenzMesh(target, SCENE.mesh, angleX, angleY, angleZ, drawInner);
 }
 
 // =============================================================================
@@ -276,8 +420,7 @@ for (let frame = 0; frame < SCENE.frames; frame++) {
         canvas,
         frame,
         (target, subFrame) => {
-            drawBackdrop(target);
-            drawMesh(target, SCENE.mesh, subFrame / SCENE.frames);
+            drawScene(target, subFrame / SCENE.frames);
         },
         SCENE.blur,
     );
