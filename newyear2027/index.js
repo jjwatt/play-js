@@ -88,7 +88,7 @@ const SCENE = {
         bobCycles: 2,
     },
     scroller: {
-        text: "HAPPY NEW YEAR 2027!   *   WELCOME 2027!   *",
+        text: "HAPPY NEW YEAR TPOT!  ",
         scale: 2,
         spacing: 2,
         baseY: 148,
@@ -158,6 +158,22 @@ const stars = createStars(
     SCENE.seed,
 );
 
+const yearBanner = createTextCanvas(SCENE.banner.text, goldGradient, {
+    scale: SCENE.banner.scale,
+    spacing: SCENE.banner.spacing,
+    shadowColor: SCENE.shadowColor,
+    shadowX: 3,
+    shadowY: 3,
+});
+
+const scrollerStrip = createTextCanvas(SCENE.scroller.text, neonGradient, {
+    scale: SCENE.scroller.scale,
+    spacing: SCENE.scroller.spacing,
+    shadowColor: SCENE.shadowColor,
+    shadowX: 2,
+    shadowY: 2,
+});
+
 /**
  * Copy the pre-rendered night sky and draw twinkling stars.
  *
@@ -176,6 +192,44 @@ function drawBackdrop(target, phase) {
 }
 
 /**
+ * Blit the centered "2027" banner with a smooth vertical sine bob.
+ *
+ * @param {Canvas} target
+ * @param {number} phase
+ */
+function drawBanner(target, phase) {
+    const t = phase * Math.PI * 2;
+    const x = Math.floor((target.width - yearBanner.width) / 2);
+    const y = Math.round(
+        SCENE.banner.baseY +
+            Math.sin(t * SCENE.banner.bobCycles) * SCENE.banner.bobAmp,
+    );
+    blit(target, yearBanner, x, y);
+}
+
+/**
+ * Render the column-sliced sine scroller across the full screen width.
+ *
+ * @param {Canvas} target
+ * @param {number} phase
+ */
+function drawSineScroller(target, phase) {
+    const stripW = scrollerStrip.width;
+    const scrollX = phase * stripW;
+    const wavePhase = phase * Math.PI * 2 * SCENE.scroller.waveCycles;
+
+    for (let x = 0; x < target.width; x++) {
+        const srcX = ((Math.floor(scrollX + x) % stripW) + stripW) % stripW;
+        const y = Math.round(
+            SCENE.scroller.baseY +
+                Math.sin(x * SCENE.scroller.waveFreq + wavePhase) *
+                    SCENE.scroller.waveAmp,
+        );
+        blit(target, scrollerStrip, x, y, srcX, 0, 1, scrollerStrip.height);
+    }
+}
+
+/**
  * Render one complete frame at normalized loop progress `phase`.
  *
  * @param {Canvas} target
@@ -183,10 +237,9 @@ function drawBackdrop(target, phase) {
  */
 function drawScene(target, phase) {
     drawBackdrop(target, phase);
-    // drawBanner(target, phase);
-    // drawSineScroller(target, phase);
+    drawBanner(target, phase);
+    drawSineScroller(target, phase);
 }
-
 const canvas = createCanvas(SCENE.width, SCENE.height);
 const blur = createMotionBlur(SCENE.width, SCENE.height);
 const frames = [];
