@@ -15,10 +15,13 @@ const W = 320;
 const H = 200;
 
 const BG = packRGBA(10, 12, 26);
+const LIGHT_PANEL = packRGBA(145, 165, 195);
+const MID_BAND = packRGBA(75, 95, 135);
 const CYAN = packRGBA(80, 235, 255);
 const MAGENTA = packRGBA(255, 80, 170);
 const CYAN_HALF = packRGBA(80, 235, 255, 128);
-const SHADOW = packRGBA(4, 6, 16, 190);
+const OUTLINE = packRGBA(18, 12, 34);
+const SHADOW = packRGBA(10, 12, 26, 120);
 
 function verifyBlitAndText() {
     // 1. Transparent skip + opaque copy + translucent blend
@@ -68,6 +71,66 @@ function verifyBlitAndText() {
         width: 4 * 40 + 3 * 4,
         height: 40,
     });
+
+    // 5. Outline padding and 4-sided pixel coverage
+    const outlined = createTextCanvas("H", CYAN, {
+        scale: 1,
+        outlineColor: MAGENTA,
+        outlineWidth: 1,
+    });
+    assert.equal(outlined.width, 10, "8px glyph + 1px outline on left & right");
+    assert.equal(
+        outlined.height,
+        10,
+        "8px glyph + 1px outline on top & bottom",
+    );
+    assert.equal(
+        outlined.pixels[1 * outlined.width + 1],
+        CYAN,
+        "Main glyph pixel at (1, 1)",
+    );
+    assert.equal(
+        outlined.pixels[0 * outlined.width + 1],
+        MAGENTA,
+        "Top outline pixel",
+    );
+    assert.equal(
+        outlined.pixels[1 * outlined.width + 0],
+        MAGENTA,
+        "Left outline pixel",
+    );
+    assert.equal(
+        outlined.pixels[0 * outlined.width + 0],
+        MAGENTA,
+        "Top-left corner outline",
+    );
+    assert.equal(
+        outlined.pixels[8 * outlined.width + 1],
+        MAGENTA,
+        "Bottom outline pixel",
+    );
+    assert.equal(
+        outlined.pixels[1 * outlined.width + 8],
+        MAGENTA,
+        "Right outline pixel",
+    );
+    assert.equal(
+        outlined.pixels[1 * outlined.width + 4],
+        0,
+        "Interior gap stays transparent",
+    );
+
+    // 6. Outline + larger drop shadow uses Math.max(outline, shadow) on right & bottom
+    const both = createTextCanvas("H", CYAN, {
+        scale: 1,
+        outlineColor: MAGENTA,
+        outlineWidth: 1,
+        shadowColor: SHADOW,
+        shadowX: 3,
+        shadowY: 2,
+    });
+    assert.equal(both.width, 1 + 8 + 3);
+    assert.equal(both.height, 1 + 8 + 2);
 }
 
 verifyBlitAndText();
@@ -76,8 +139,15 @@ verifyBlitAndText();
 const canvas = createCanvas(W, H);
 fill(canvas, BG);
 
-// Gold-to-amber vertical gradient callback for "2027"
-const goldGradient = (row, totalH) => {
+// Light panel behind text and a bright band behind the sine wave so dark outlines pop
+fillRect(canvas, 20, 12, W - 40, 62, LIGHT_PANEL);
+fillRect(canvas, 0, 96, W, 28, MID_BAND);
+
+// Gold-to-amber
+const goldGradient = (
+    /** @type {number} */ row,
+    /** @type {number} */ totalH,
+) => {
     const t = row / Math.max(1, totalH - 1);
     const r = 255;
     const g = Math.round(250 - t * 135);
@@ -85,8 +155,10 @@ const goldGradient = (row, totalH) => {
     return packRGBA(r, g, b);
 };
 
-// Cyan-to-magenta gradient for the sine-wave preview strip
-const neonGradient = (row, totalH) => {
+const neonGradient = (
+    /** @type {number} */ row,
+    /** @type {number} */ totalH,
+) => {
     const t = row / Math.max(1, totalH - 1);
     const r = Math.round(80 + t * 175);
     const g = Math.round(240 - t * 160);
@@ -94,27 +166,29 @@ const neonGradient = (row, totalH) => {
     return packRGBA(r, g, b);
 };
 
-// 1. Pre-rendered "2027" banner blitted centered near the top
-const yearBanner = createTextCanvas("2027", goldGradient, {
+const banner = createTextCanvas("TEST", goldGradient, {
     scale: 5,
     spacing: 4,
+    outlineColor: OUTLINE,
+    outlineWidth: 2,
     shadowColor: SHADOW,
-    shadowX: 3,
-    shadowY: 3,
+    shadowX: 5,
+    shadowY: 5,
 });
-blit(canvas, yearBanner, Math.floor((W - yearBanner.width) / 2), 20);
+blit(canvas, banner, Math.floor((W - banner.width) / 2), 20);
 
-// 2. Column-sliced sine wave preview of "HAPPY NEW YEAR!"
-const waveStrip = createTextCanvas("HAPPY NEW YEAR!", neonGradient, {
+const waveStrip = createTextCanvas("SINE WAVE", neonGradient, {
     scale: 2,
     spacing: 2,
+    outlineColor: OUTLINE,
+    outlineWidth: 1,
     shadowColor: SHADOW,
     shadowX: 2,
     shadowY: 2,
 });
 const stripStartX = Math.floor((W - waveStrip.width) / 2);
 for (let col = 0; col < waveStrip.width; col++) {
-    const waveY = Math.round(92 + Math.sin(col * 0.045) * 12);
+    const waveY = Math.round(102 + Math.sin(col * 0.045) * 12);
     blit(
         canvas,
         waveStrip,
@@ -127,9 +201,8 @@ for (let col = 0; col < waveStrip.width; col++) {
     );
 }
 
-// 3. Full glyph sheet at scale = 1 so every character can be checked at a glance
-drawText(canvas, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 20, 152, CYAN);
-drawText(canvas, "0123456789 !'*,.-/:?+", 20, 168, packRGBA(220, 225, 240));
+drawText(canvas, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 20, 154, CYAN);
+drawText(canvas, "0123456789 !'*,.-/:?+", 20, 170, packRGBA(220, 225, 240));
 
 await savePNG(canvas, "test-text");
 console.log("test-text.js passed and wrote out/test-text.png");
